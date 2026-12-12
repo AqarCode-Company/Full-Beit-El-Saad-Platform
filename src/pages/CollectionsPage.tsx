@@ -1,10 +1,11 @@
 import { motion } from 'motion/react';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
+import { CollectionCardSkeleton, ProductCardSkeleton } from '../components/ui/Skeleton';
 import { useStore } from '../context/StoreContext';
 
 export function CollectionsPage({ activeSlug }: { activeSlug?: string }) {
-  const { collections, products, locale, navigate } = useStore();
+  const { collections, products, catalogLoading, locale, navigate } = useStore();
   const activeCollection = activeSlug
     ? collections.find((c) => c.slug === activeSlug)
     : undefined;
@@ -50,11 +51,25 @@ export function CollectionsPage({ activeSlug }: { activeSlug?: string }) {
               {locale === 'ar' ? '← عرض كل المجموعات' : '← All Collections'}
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredProducts.map((p, idx) => (
-              <ProductCard key={p.id} product={p} index={idx} />
-            ))}
-          </div>
+          {catalogLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
+              {[1, 2, 3].map((n) => (
+                <ProductCardSkeleton key={n} />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {filteredProducts.map((p, idx) => (
+                <ProductCard key={p.id} product={p} index={idx} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : catalogLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8" aria-busy="true">
+          {[1, 2, 3, 4].map((n) => (
+            <CollectionCardSkeleton key={n} wide />
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

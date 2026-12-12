@@ -3,6 +3,7 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { VERIFIED_BRAND_FACTS } from '../data/seedCatalog';
 import { useStore } from '../context/StoreContext';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { BrandLogo } from './BrandLogo';
 import { openCookieSettings } from './CookieConsent';
 import { Button } from './ui/Button';
 
@@ -70,8 +71,15 @@ export function Footer() {
 
         {/* Links Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 text-sm">
-          <div className="space-y-3">
-            <p className="font-display text-2xl font-medium">{t.brandName}</p>
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              aria-label={t.brandName}
+              className="inline-flex items-center cursor-pointer focus:outline-none"
+            >
+              <BrandLogo variant="onDark" size="lg" />
+            </button>
             <p className="text-[#B8AFA4] leading-relaxed">{t.footer.tagline}</p>
           </div>
 

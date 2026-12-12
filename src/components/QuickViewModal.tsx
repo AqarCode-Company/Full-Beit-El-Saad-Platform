@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Box, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { supportsLuminaireAR } from './ar/arSupport';
 import { ResilientImage } from './ResilientImage';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
@@ -10,6 +11,7 @@ export function QuickViewModal() {
   const {
     quickViewProduct,
     setQuickViewProduct,
+    setArViewerProduct,
     locale,
     formatMoney,
     addToCart,
@@ -165,6 +167,20 @@ export function QuickViewModal() {
                   <span>{t.shop.viewDetails}</span>
                   <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </Button>
+
+                {supportsLuminaireAR(quickViewProduct) && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      const target = quickViewProduct;
+                      setQuickViewProduct(null);
+                      setArViewerProduct(target);
+                    }}
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'معاينة 3D / AR' : '3D / AR Room'}</span>
+                  </Button>
+                )}
               </div>
             </div>
           </div>

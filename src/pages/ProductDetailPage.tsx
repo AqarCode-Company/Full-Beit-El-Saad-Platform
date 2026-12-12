@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  Box,
   Heart,
   Ruler,
   Share2,
@@ -10,17 +11,20 @@ import {
   Sun,
   ZoomIn,
 } from 'lucide-react';
+import { supportsLuminaireAR } from '../components/ar/arSupport';
 import { LightingSizingCalculator } from '../components/LightingSizingCalculator';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import { Accordion } from '../components/ui/Accordion';
 import { Button } from '../components/ui/Button';
 import { QuantityStepper } from '../components/ui/QuantityStepper';
+import { ProductDetailSkeleton } from '../components/ui/Skeleton';
 import { useStore } from '../context/StoreContext';
 
 export function ProductDetailPage({ slug }: { slug: string }) {
   const {
     products,
+    catalogLoading,
     locale,
     t,
     formatMoney,
@@ -29,11 +33,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     wishlistIds,
     toggleWishlist,
     setBespokePrefill,
+    setArViewerProduct,
     showToast,
   } = useStore();
   const isAr = locale === 'ar';
 
-  const product = products.find((p) => p.slug === slug) || products[0];
+  const exactMatch = products.find((p) => p.slug === slug);
+  const product = exactMatch || products[0];
   const [selectedFinish, setSelectedFinish] = useState(
     () => product?.finishes[0] || 'Standard Atelier Finish',
   );
@@ -49,6 +55,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       setZoomed(false);
     }
   }, [product]);
+
+  if (catalogLoading && !exactMatch) {
+    return <ProductDetailSkeleton />;
+  }
 
   if (!product) {
     return (
@@ -99,7 +109,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           <span>{t.product.backToShop}</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {supportsLuminaireAR(product) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setArViewerProduct(product)}
+            >
+              <Box className="w-3.5 h-3.5" />
+              <span>{isAr ? 'معاينة 3D / AR في الغرفة' : '3D / AR Room Preview'}</span>
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -125,6 +145,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             <ResilientImage
               src={product.imageUrl}
               alt={title}
+              priority
               className={`w-full h-full object-cover transition-all duration-500 ${
                 zoomed ? 'scale-125 cursor-zoom-out' : 'scale-100'
               } ${warmGlow ? 'brightness-95 contrast-110 saturate-125' : ''}`}
@@ -161,10 +182,26 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 </span>
               </button>
 
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7F2]/90 dark:bg-[#1D1815]/90 border border-[#E4DDD0] dark:border-[#342D27] text-xs text-[#1C1917] dark:text-[#F5EFE6]">
-                <ZoomIn className="w-3.5 h-3.5" />
-                <span>{zoomed ? '1.25×' : 'Zoom'}</span>
-              </span>
+              <div className="pointer-events-auto flex items-center gap-2">
+                {supportsLuminaireAR(product) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setArViewerProduct(product);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1917]/90 dark:bg-[#D48C46] border border-[#1C1917] dark:border-[#D48C46] text-xs font-medium text-[#FAF7F2] dark:text-[#14110F] hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'معاينة في غرفتك (AR)' : 'View in Your Room (3D/AR)'}</span>
+                  </button>
+                )}
+
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7F2]/90 dark:bg-[#1D1815]/90 border border-[#E4DDD0] dark:border-[#342D27] text-xs text-[#1C1917] dark:text-[#F5EFE6]">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  <span>{zoomed ? '1.25×' : 'Zoom'}</span>
+                </span>
+              </div>
             </div>
           </div>
           <p className="text-xs text-[#57534E] dark:text-[#B8AFA4]">{product.imageStatusLabel}</p>

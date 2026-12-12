@@ -14,6 +14,12 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { Button } from '../components/ui/Button';
 import { InputField } from '../components/ui/Field';
+import {
+  OrderCardSkeleton,
+  PageRouteSkeleton,
+  ProductCardSkeleton,
+  TrackingTimelineSkeleton,
+} from '../components/ui/Skeleton';
 import { Tabs } from '../components/ui/Tabs';
 import { useStore } from '../context/StoreContext';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -82,6 +88,7 @@ function StepIcon({ stepKey, active }: { stepKey: string; active: boolean }) {
 export function AccountPage() {
   const {
     user,
+    authReady,
     loginWithGoogle,
     logout,
     isAdmin,
@@ -89,6 +96,7 @@ export function AccountPage() {
     locale,
     t,
     formatMoney,
+    userRecordsLoading,
     myOrders,
     myBespokeRequests,
     myB2BInquiries,
@@ -212,6 +220,10 @@ export function AccountPage() {
     }
   };
 
+  if (!authReady) {
+    return <PageRouteSkeleton route="/account" />;
+  }
+
   if (!user) {
     return (
       <main className="max-w-[780px] mx-auto px-4 sm:px-8 py-14 space-y-8">
@@ -316,6 +328,17 @@ export function AccountPage() {
 
         {/* Live Tracking Result Card */}
         <AnimatePresence mode="wait">
+          {lookupLoading && (
+            <motion.div
+              key="lookup-loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <TrackingTimelineSkeleton />
+            </motion.div>
+          )}
+
           {lookupSearched && !lookupLoading && !trackedOrder && (
             <motion.div
               key="not-found"
@@ -484,7 +507,9 @@ export function AccountPage() {
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
-            {myOrders.length === 0 ? (
+            {userRecordsLoading && myOrders.length === 0 ? (
+              <OrderCardSkeleton count={3} />
+            ) : myOrders.length === 0 ? (
               <div className="rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-8 text-center space-y-3">
                 <p className="text-sm text-[#57534E] dark:text-[#B8AFA4]">
                   {isAr ? 'لا توجد طلبات مسجلة بعد.' : 'No orders placed yet.'}
@@ -559,7 +584,9 @@ export function AccountPage() {
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
-            {myBespokeRequests.length === 0 ? (
+            {userRecordsLoading && myBespokeRequests.length === 0 ? (
+              <OrderCardSkeleton count={2} />
+            ) : myBespokeRequests.length === 0 ? (
               <p className="text-sm text-[#57534E] dark:text-[#B8AFA4]">
                 {isAr ? 'لا توجد طلبات تفصيل خاص بعد.' : 'No bespoke requests submitted yet.'}
               </p>
@@ -614,7 +641,9 @@ export function AccountPage() {
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
-            {myB2BInquiries.length === 0 ? (
+            {userRecordsLoading && myB2BInquiries.length === 0 ? (
+              <OrderCardSkeleton count={2} />
+            ) : myB2BInquiries.length === 0 ? (
               <p className="text-sm text-[#57534E] dark:text-[#B8AFA4]">
                 {isAr ? 'لا توجد استفسارات مشاريع بعد.' : 'No commercial trade inquiries yet.'}
               </p>
@@ -668,7 +697,9 @@ export function AccountPage() {
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
-            {myAppointments.length === 0 ? (
+            {userRecordsLoading && myAppointments.length === 0 ? (
+              <OrderCardSkeleton count={2} />
+            ) : myAppointments.length === 0 ? (
               <div className="rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-8 text-center space-y-3">
                 <p className="text-sm text-[#57534E] dark:text-[#B8AFA4]">
                   {isAr ? 'لا توجد زيارات معرض محجوزة بعد.' : 'No Cairo showroom visits booked yet.'}
@@ -731,7 +762,13 @@ export function AccountPage() {
             transition={{ duration: 0.18 }}
             className="grid grid-cols-1 md:grid-cols-3 gap-8"
           >
-            {savedProducts.length === 0 ? (
+            {userRecordsLoading && savedProducts.length === 0 ? (
+              <>
+                {[1, 2, 3].map((n) => (
+                  <ProductCardSkeleton key={n} />
+                ))}
+              </>
+            ) : savedProducts.length === 0 ? (
               <p className="text-sm text-[#57534E] dark:text-[#B8AFA4]">
                 {isAr ? 'قائمة المفضلة فارغة.' : 'No saved pieces in your wishlist yet.'}
               </p>

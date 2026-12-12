@@ -27,6 +27,11 @@ import {
 import { Button } from '../components/ui/Button';
 import { Dropdown } from '../components/ui/Dropdown';
 import { InputField, TextareaField } from '../components/ui/Field';
+import {
+  AdminOverviewSkeleton,
+  OrderCardSkeleton,
+  PageRouteSkeleton,
+} from '../components/ui/Skeleton';
 import { Switch } from '../components/ui/Switch';
 import { useStore } from '../context/StoreContext';
 import { BRAND_IMAGES } from '../data/seedCatalog';
@@ -52,6 +57,7 @@ import type {
 export function AdminPage() {
   const {
     user,
+    authReady,
     isAdmin,
     loginWithGoogle,
     navigate,
@@ -159,6 +165,10 @@ export function AdminPage() {
   useEffect(() => {
     void loadAdminData();
   }, [loadAdminData]);
+
+  if (!authReady) {
+    return <PageRouteSkeleton route="/admin" />;
+  }
 
   if (!user) {
     return (
@@ -528,6 +538,14 @@ export function AdminPage() {
                 transition={{ duration: 0.18 }}
                 className="space-y-8"
               >
+                {loading &&
+                orders.length === 0 &&
+                bespoke.length === 0 &&
+                inquiries.length === 0 &&
+                appointments.length === 0 ? (
+                  <AdminOverviewSkeleton />
+                ) : (
+                  <>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div className="rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-5">
                     <p className="text-xs text-[#57534E] dark:text-[#B8AFA4]">Active Orders</p>
@@ -706,6 +724,8 @@ export function AdminPage() {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
               </motion.div>
             )}
 
@@ -888,7 +908,9 @@ export function AdminPage() {
                     <span>Export Orders CSV</span>
                   </Button>
                 </div>
-                {orders.length === 0 ? (
+                {loading && orders.length === 0 ? (
+                  <OrderCardSkeleton count={3} />
+                ) : orders.length === 0 ? (
                   <div className="rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-8 text-sm text-[#57534E] dark:text-[#B8AFA4]">
                     No orders recorded yet.
                   </div>

@@ -1,11 +1,12 @@
+import heroAtelierUrl from '../assets/images/hero_beit_el_saad_atelier_1797067710350.jpg';
 import type { CollectionItem, Product, SiteSettings } from '../types/commerce';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'cw.mahmoudhakam@gmail.com';
 
 export const BRAND_IMAGES = {
-  heroAtelier: '/src/assets/images/hero_beit_el_saad_atelier_1797067710350.jpg',
+  heroAtelier: heroAtelierUrl,
   nagafChandelier: '/src/assets/images/category_blown_glass_nagaf_1797067712389.jpg',
-  coastalPendants: '/src/assets/images/category_coastal_pendants_1797067710564.jpg',
+  coastalPendants: '/src/assets/images/category_coastal_pendants_clean_1797069553419.jpg',
   wallSconces: '/src/assets/images/category_wall_sconces_1797067712064.jpg',
   craftGlassblower: '/src/assets/images/craft_old_cairo_glassblower_1797067712782.jpg',
   hospitalityLounge: '/src/assets/images/hospitality_project_lounges_1797067716697.jpg',

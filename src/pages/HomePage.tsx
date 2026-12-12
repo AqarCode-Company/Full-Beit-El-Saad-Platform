@@ -3,11 +3,12 @@ import { motion } from 'motion/react';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import { Button } from '../components/ui/Button';
+import { CollectionCardSkeleton, ProductCardSkeleton } from '../components/ui/Skeleton';
 import { useStore } from '../context/StoreContext';
 import { BRAND_IMAGES } from '../data/seedCatalog';
 
 export function HomePage() {
-  const { products, collections, locale, t, navigate } = useStore();
+  const { products, collections, catalogLoading, locale, t, navigate } = useStore();
   const featuredProducts = products.filter((p) => p.featured).slice(0, 3);
   const displayProducts = featuredProducts.length > 0 ? featuredProducts : products.slice(0, 3);
 
@@ -54,6 +55,7 @@ export function HomePage() {
             <ResilientImage
               src={BRAND_IMAGES.heroAtelier}
               alt={t.hero.title}
+              priority
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-black/80 via-black/35 to-transparent">
@@ -85,9 +87,11 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {displayProducts.map((product, idx) => (
-            <ProductCard key={product.id} product={product} index={idx} />
-          ))}
+          {catalogLoading
+            ? [1, 2, 3].map((n) => <ProductCardSkeleton key={n} />)
+            : displayProducts.map((product, idx) => (
+                <ProductCard key={product.id} product={product} index={idx} />
+              ))}
         </div>
 
         {/* Curated Collections Strip */}
@@ -111,38 +115,40 @@ export function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {collections.map((col, idx) => {
-              const title = locale === 'ar' ? col.titleAr : col.titleEn;
-              const subtitle = locale === 'ar' ? col.subtitleAr : col.subtitleEn;
-              return (
-                <motion.button
-                  key={col.id}
-                  type="button"
-                  initial={{ opacity: 0, y: 12 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.35, delay: idx * 0.05 }}
-                  onClick={() => navigate(`/collections/${col.slug}`)}
-                  className="text-start rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-3.5 hover:border-[#9A5B25] dark:hover:border-[#D48C46] transition-all hover:-translate-y-0.5 hover:shadow-md group cursor-pointer"
-                >
-                  <div className="aspect-[4/3] rounded-xl bg-[#F2ECE1] dark:bg-[#14110F] overflow-hidden mb-4">
-                    <ResilientImage
-                      src={col.imageUrl}
-                      alt={title}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="px-1 pb-1">
-                    <h4 className="font-display text-xl font-medium text-[#1C1917] dark:text-[#F5EFE6]">
-                      {title}
-                    </h4>
-                    <p className="text-xs text-[#57534E] dark:text-[#B8AFA4] mt-1 line-clamp-2">
-                      {subtitle}
-                    </p>
-                  </div>
-                </motion.button>
-              );
-            })}
+            {catalogLoading
+              ? [1, 2, 3, 4].map((n) => <CollectionCardSkeleton key={n} />)
+              : collections.map((col, idx) => {
+                  const title = locale === 'ar' ? col.titleAr : col.titleEn;
+                  const subtitle = locale === 'ar' ? col.subtitleAr : col.subtitleEn;
+                  return (
+                    <motion.button
+                      key={col.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ duration: 0.35, delay: idx * 0.05 }}
+                      onClick={() => navigate(`/collections/${col.slug}`)}
+                      className="text-start rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] p-3.5 hover:border-[#9A5B25] dark:hover:border-[#D48C46] transition-all hover:-translate-y-0.5 hover:shadow-md group cursor-pointer"
+                    >
+                      <div className="aspect-[4/3] rounded-xl bg-[#F2ECE1] dark:bg-[#14110F] overflow-hidden mb-4">
+                        <ResilientImage
+                          src={col.imageUrl}
+                          alt={title}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+                      </div>
+                      <div className="px-1 pb-1">
+                        <h4 className="font-display text-xl font-medium text-[#1C1917] dark:text-[#F5EFE6]">
+                          {title}
+                        </h4>
+                        <p className="text-xs text-[#57534E] dark:text-[#B8AFA4] mt-1 line-clamp-2">
+                          {subtitle}
+                        </p>
+                      </div>
+                    </motion.button>
+                  );
+                })}
           </div>
         </div>
       </section>

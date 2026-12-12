@@ -136,7 +136,66 @@
   }
 }
 
+/* Compositor-Only Brand-Tuned Skeleton Shimmer */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #EAE2D4;
+}
+
+.dark .skeleton-shimmer {
+  background-color: #29221D;
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: bes-shimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 239, 230, 0.08) 50%,
+    transparent 100%
+  );
+}
+
+[dir='rtl'] .skeleton-shimmer::after {
+  animation-name: bes-shimmer-rtl;
+}
+
+@keyframes bes-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes bes-shimmer-rtl {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+    display: none;
+  }
+
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -144,3 +203,4 @@
     scroll-behavior: auto !important;
   }
 }
+

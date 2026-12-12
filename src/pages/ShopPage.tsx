@@ -4,6 +4,7 @@ import { ProductCard } from '../components/ProductCard';
 import { Button } from '../components/ui/Button';
 import { Dropdown } from '../components/ui/Dropdown';
 import { RangeSlider } from '../components/ui/RangeSlider';
+import { ProductCardSkeleton } from '../components/ui/Skeleton';
 import { useStore } from '../context/StoreContext';
 
 export function ShopPage() {
@@ -163,12 +164,9 @@ export function ShopPage() {
 
       {/* Product Grid */}
       {catalogLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {[1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className="rounded-2xl bg-white dark:bg-[#25201C] border border-[#E4DDD0] dark:border-[#342D27] h-[420px] animate-pulse"
-            />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <ProductCardSkeleton key={n} />
           ))}
         </div>
       ) : filtered.length === 0 ? (

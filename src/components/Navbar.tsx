@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { prefetchRoute } from '../utils/prefetchRoutes';
+import { BrandLogo } from './BrandLogo';
 import { Dropdown } from './ui/Dropdown';
 
 export function Navbar() {
@@ -73,6 +75,8 @@ export function Navbar() {
             <div className="hidden md:flex items-center gap-3 text-[#E4DDD0]">
               <button
                 type="button"
+                onMouseEnter={() => prefetchRoute('/track')}
+                onFocus={() => prefetchRoute('/track')}
                 onClick={() => navigate('/track')}
                 className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
@@ -126,16 +130,17 @@ export function Navbar() {
 
       {/* 3-Zone Responsive Top Bar */}
       <header className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Zone 1: Single-line Wordmark */}
+        {/* Zone 1: Official Bilingual Brand Mark */}
         <a
           href="/"
           onClick={(e) => {
             e.preventDefault();
             navigate('/');
           }}
-          className="font-display text-xl sm:text-2xl lg:text-[26px] font-semibold tracking-tight text-[#1C1917] dark:text-[#F5EFE6] whitespace-nowrap shrink-0 min-w-0"
+          aria-label={t.brandName}
+          className="inline-flex items-center shrink-0 min-w-0 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9A5B25]/40 rounded-lg"
         >
-          {t.brandName}
+          <BrandLogo size="md" />
         </a>
 
         {/* Zone 2: Desktop Nav (1024px+ so tablets never crowd) */}
@@ -146,6 +151,8 @@ export function Navbar() {
               <a
                 key={item.path}
                 href={item.path}
+                onMouseEnter={() => prefetchRoute(item.path)}
+                onFocus={() => prefetchRoute(item.path)}
                 onClick={(e) => {
                   e.preventDefault();
                   navigate(item.path);
@@ -224,6 +231,8 @@ export function Navbar() {
 
           <button
             type="button"
+            onMouseEnter={() => prefetchRoute('/account')}
+            onFocus={() => prefetchRoute('/account')}
             onClick={() => navigate('/account')}
             aria-label={user ? t.nav.account : t.nav.signIn}
             title={user ? t.nav.account : t.nav.signIn}
@@ -239,6 +248,8 @@ export function Navbar() {
           {isAdmin && (
             <button
               type="button"
+              onMouseEnter={() => prefetchRoute('/admin')}
+              onFocus={() => prefetchRoute('/admin')}
               onClick={() => navigate('/admin')}
               aria-label={t.nav.admin}
               className={`hidden lg:inline-flex items-center gap-1.5 px-3 h-10 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${

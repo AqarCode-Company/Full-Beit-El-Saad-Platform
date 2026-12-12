@@ -7,6 +7,7 @@ interface RangeSliderProps {
   label?: string;
   valueDisplay?: string;
   id?: string;
+  ariaLabel?: string;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export function RangeSlider({
   label,
   valueDisplay,
   id,
+  ariaLabel,
   className = '',
 }: RangeSliderProps) {
   const safeSpan = Math.max(0.0001, max - min);
@@ -60,6 +62,7 @@ export function RangeSlider({
           max={max}
           step={step}
           value={value}
+          aria-label={ariaLabel || label}
           onChange={(e) => onChange(Number(e.target.value))}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         />

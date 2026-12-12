@@ -1,22 +1,104 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { CartDrawer } from './components/CartDrawer';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { CookieConsent } from './components/CookieConsent';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
-import { QuickViewModal } from './components/QuickViewModal';
-import { SearchModal } from './components/SearchModal';
 import { Button } from './components/ui/Button';
+import { PageRouteSkeleton } from './components/ui/Skeleton';
 import { StoreProvider, useStore } from './context/StoreContext';
-import { AboutPage, ContactPage, PolicyPage } from './pages/AboutAndContactPages';
-import { AccountPage } from './pages/AccountPage';
-import { AdminPage } from './pages/AdminPage';
-import { BespokePage, TradePage } from './pages/BespokeAndTradePages';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { CollectionsPage } from './pages/CollectionsPage';
 import { HomePage } from './pages/HomePage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { ShopPage } from './pages/ShopPage';
+
+const ShopPage = lazy(() =>
+  import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })),
+);
+const CollectionsPage = lazy(() =>
+  import('./pages/CollectionsPage').then((m) => ({ default: m.CollectionsPage })),
+);
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
+);
+const BespokePage = lazy(() =>
+  import('./pages/BespokeAndTradePages').then((m) => ({ default: m.BespokePage })),
+);
+const TradePage = lazy(() =>
+  import('./pages/BespokeAndTradePages').then((m) => ({ default: m.TradePage })),
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutAndContactPages').then((m) => ({ default: m.AboutPage })),
+);
+const ContactPage = lazy(() =>
+  import('./pages/AboutAndContactPages').then((m) => ({ default: m.ContactPage })),
+);
+const PolicyPage = lazy(() =>
+  import('./pages/AboutAndContactPages').then((m) => ({ default: m.PolicyPage })),
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })),
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })),
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })),
+);
+
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer })),
+);
+const SearchModal = lazy(() =>
+  import('./components/SearchModal').then((m) => ({ default: m.SearchModal })),
+);
+const QuickViewModal = lazy(() =>
+  import('./components/QuickViewModal').then((m) => ({ default: m.QuickViewModal })),
+);
+const ARRoomViewerModal = lazy(() =>
+  import('./components/ARRoomViewerModal').then((m) => ({ default: m.ARRoomViewerModal })),
+);
+
+function OnDemandOverlays() {
+  const { cartOpen, searchOpen, setSearchOpen, quickViewProduct, arViewerProduct } = useStore();
+  const [mountCart, setMountCart] = useState(false);
+  const [mountSearch, setMountSearch] = useState(false);
+  const [mountQuickView, setMountQuickView] = useState(false);
+  const [mountArViewer, setMountArViewer] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [setSearchOpen]);
+
+  useEffect(() => {
+    if (cartOpen) setMountCart(true);
+  }, [cartOpen]);
+
+  useEffect(() => {
+    if (searchOpen) setMountSearch(true);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (quickViewProduct) setMountQuickView(true);
+  }, [quickViewProduct]);
+
+  useEffect(() => {
+    if (arViewerProduct) setMountArViewer(true);
+  }, [arViewerProduct]);
+
+  return (
+    <Suspense fallback={null}>
+      {mountCart && <CartDrawer />}
+      {mountSearch && <SearchModal />}
+      {mountQuickView && <QuickViewModal />}
+      {mountArViewer && <ARRoomViewerModal />}
+    </Suspense>
+  );
+}
 
 function RouterView() {
   const { route, navigate, locale } = useStore();
@@ -64,17 +146,16 @@ function RouterView() {
   };
 
   return (
-    <AnimatePresence mode="wait">
+    <Suspense fallback={<PageRouteSkeleton route={cleanPath} />}>
       <motion.div
         key={cleanPath}
-        initial={{ opacity: 0, y: 6 }}
+        initial={{ opacity: 0.01, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       >
         {renderPage()}
       </motion.div>
-    </AnimatePresence>
+    </Suspense>
   );
 }
 
@@ -89,9 +170,7 @@ export default function App() {
               <RouterView />
             </div>
             <Footer />
-            <CartDrawer />
-            <SearchModal />
-            <QuickViewModal />
+            <OnDemandOverlays />
             <CookieConsent />
           </div>
         </StoreProvider>

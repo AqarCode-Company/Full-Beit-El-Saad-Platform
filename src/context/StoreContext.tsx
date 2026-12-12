@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
@@ -77,6 +77,8 @@ interface StoreContextValue {
   setSearchOpen: (open: boolean) => void;
   quickViewProduct: Product | null;
   setQuickViewProduct: (p: Product | null) => void;
+  arViewerProduct: Product | null;
+  setArViewerProduct: (p: Product | null) => void;
   bespokePrefill: BespokePrefill | null;
   setBespokePrefill: (prefill: BespokePrefill | null) => void;
   t: (typeof TRANSLATIONS)['en'];
@@ -104,6 +106,7 @@ interface StoreContextValue {
   clearCart: () => void;
   wishlistIds: string[];
   toggleWishlist: (productId: string) => Promise<void>;
+  userRecordsLoading: boolean;
   myOrders: OrderRecord[];
   myBespokeRequests: BespokeRequestRecord[];
   myB2BInquiries: B2BInquiryRecord[];
@@ -120,30 +123,72 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const CART_STORAGE_KEY = 'beit_el_saad_cart_v1';
 const LOCALE_STORAGE_KEY = 'beit_el_saad_locale_v1';
 const THEME_STORAGE_KEY = 'beit_el_saad_theme_v1';
+const CATALOG_CACHE_KEY = 'beit_el_saad_catalog_cache_v1';
+
+interface CachedCatalogSnapshot {
+  products: Product[];
+  collections: CollectionItem[];
+  siteSettings: SiteSettings;
+  usingSeedFallback: boolean;
+  cachedAt: number;
+}
+
+function readCatalogCache(): CachedCatalogSnapshot | null {
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedCatalogSnapshot;
+    if (
+      Array.isArray(parsed.products) &&
+      parsed.products.length > 0 &&
+      Array.isArray(parsed.collections) &&
+      Date.now() - (parsed.cachedAt || 0) < 1000 * 60 * 60 * 12
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const initialCache = useMemo(() => readCatalogCache(), []);
   const [route, setRoute] = useState<string>(() => window.location.pathname || '/');
   const [locale, setLocaleState] = useState<Locale>(() => {
     const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
     return saved === 'ar' ? 'ar' : 'en';
   });
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     return saved === 'dark' ? 'dark' : 'light';
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [arViewerProduct, setArViewerProduct] = useState<Product | null>(null);
   const [bespokePrefill, setBespokePrefill] = useState<BespokePrefill | null>(null);
   const [currency, setCurrency] = useState<Currency>('EGP');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(INITIAL_ARCHETYPE_PRODUCTS);
-  const [collections, setCollections] = useState<CollectionItem[]>(INITIAL_COLLECTIONS);
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [usingSeedFallback, setUsingSeedFallback] = useState(true);
+  const [products, setProducts] = useState<Product[]>(
+    () => initialCache?.products ?? INITIAL_ARCHETYPE_PRODUCTS,
+  );
+  const [collections, setCollections] = useState<CollectionItem[]>(
+    () => initialCache?.collections ?? INITIAL_COLLECTIONS,
+  );
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(
+    () => initialCache?.siteSettings ?? DEFAULT_SITE_SETTINGS,
+  );
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(() => !initialCache);
+  const [usingSeedFallback, setUsingSeedFallback] = useState<boolean>(
+    () => initialCache?.usingSeedFallback ?? true,
+  );
+  const hasHydratedCatalogRef = useRef<boolean>(Boolean(initialCache));
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -155,6 +200,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   });
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [userRecordsLoading, setUserRecordsLoading] = useState(false);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
   const [myBespokeRequests, setMyBespokeRequests] = useState<BespokeRequestRecord[]>([]);
   const [myB2BInquiries, setMyB2BInquiries] = useState<B2BInquiryRecord[]>([]);
@@ -220,7 +266,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [user, hasAdminDoc]);
 
   const refreshCatalog = useCallback(async () => {
-    setCatalogLoading(true);
+    if (!hasHydratedCatalogRef.current) {
+      setCatalogLoading(true);
+    }
     try {
       const productsQ = query(
         collection(db, 'products'),
@@ -235,37 +283,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         getDoc(doc(db, 'siteSettings', 'storefront')),
       ]);
 
-      if (!prodSnap.empty) {
-        const loadedProducts: Product[] = prodSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Product, 'id'>),
-          isLocalArchetype: false,
-        }));
-        setProducts(loadedProducts);
-        setUsingSeedFallback(false);
-      } else {
-        setProducts(INITIAL_ARCHETYPE_PRODUCTS);
-        setUsingSeedFallback(true);
-      }
+      const nextUsingFallback = prodSnap.empty;
+      const nextProducts: Product[] = !prodSnap.empty
+        ? prodSnap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Product, 'id'>),
+            isLocalArchetype: false,
+          }))
+        : INITIAL_ARCHETYPE_PRODUCTS;
 
-      if (!colSnap.empty) {
-        setCollections(
-          colSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CollectionItem, 'id'>) })),
-        );
-      } else {
-        setCollections(INITIAL_COLLECTIONS);
-      }
+      const nextCollections: CollectionItem[] = !colSnap.empty
+        ? colSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CollectionItem, 'id'>) }))
+        : INITIAL_COLLECTIONS;
 
-      if (settingsSnap.exists()) {
-        setSiteSettings(settingsSnap.data() as SiteSettings);
-      } else {
-        setSiteSettings(DEFAULT_SITE_SETTINGS);
+      const nextSettings: SiteSettings = settingsSnap.exists()
+        ? (settingsSnap.data() as SiteSettings)
+        : DEFAULT_SITE_SETTINGS;
+
+      setProducts(nextProducts);
+      setUsingSeedFallback(nextUsingFallback);
+      setCollections(nextCollections);
+      setSiteSettings(nextSettings);
+      hasHydratedCatalogRef.current = true;
+
+      try {
+        const snapshot: CachedCatalogSnapshot = {
+          products: nextProducts,
+          collections: nextCollections,
+          siteSettings: nextSettings,
+          usingSeedFallback: nextUsingFallback,
+          cachedAt: Date.now(),
+        };
+        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(snapshot));
+      } catch {
+        // Ignore storage quota issues cleanly
       }
     } catch (err) {
       console.warn('Catalog loaded via local archetypes while Firestore initializes:', err);
-      setProducts(INITIAL_ARCHETYPE_PRODUCTS);
-      setCollections(INITIAL_COLLECTIONS);
-      setSiteSettings(DEFAULT_SITE_SETTINGS);
+      if (!hasHydratedCatalogRef.current) {
+        setProducts(INITIAL_ARCHETYPE_PRODUCTS);
+        setCollections(INITIAL_COLLECTIONS);
+        setSiteSettings(DEFAULT_SITE_SETTINGS);
+      }
     } finally {
       setCatalogLoading(false);
     }
@@ -283,9 +342,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMyBespokeRequests([]);
       setMyB2BInquiries([]);
       setMyAppointments([]);
+      setUserRecordsLoading(false);
       return;
     }
 
+    setUserRecordsLoading(true);
     try {
       const [wishSnap, orderSnap, bespokeSnap, b2bSnap, apptSnap, privSnap] = await Promise.all([
         getDocs(query(collection(db, 'users', uid, 'wishlist'), limit(50))),
@@ -321,6 +382,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, `users/${uid}`);
+    } finally {
+      setUserRecordsLoading(false);
     }
   }, []);
 
@@ -370,18 +433,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         try {
           const userRef = doc(db, 'users', nextUser.uid);
           const snap = await getDoc(userRef);
+          const currentLocale = localeRef.current;
           if (!snap.exists()) {
             await setDoc(userRef, {
               uid: nextUser.uid,
               displayName: (nextUser.displayName || 'Client').slice(0, 120),
-              preferredLocale: locale,
+              preferredLocale: currentLocale,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
           } else {
             await updateDoc(userRef, {
               displayName: (nextUser.displayName || 'Client').slice(0, 120),
-              preferredLocale: locale,
+              preferredLocale: currentLocale,
               updatedAt: serverTimestamp(),
             });
           }
@@ -404,10 +468,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setMyBespokeRequests([]);
         setMyB2BInquiries([]);
         setMyAppointments([]);
+        setUserRecordsLoading(false);
       }
     });
     return () => unsub();
-  }, [locale, refreshUserRecords]);
+  }, [refreshUserRecords]);
 
   const loginWithGoogle = useCallback(async () => {
     try {
@@ -634,57 +699,107 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const t = TRANSLATIONS[locale];
 
+  const contextValue = useMemo<StoreContextValue>(
+    () => ({
+      route,
+      navigate,
+      locale,
+      setLocale,
+      theme,
+      toggleTheme,
+      searchOpen,
+      setSearchOpen,
+      quickViewProduct,
+      setQuickViewProduct,
+      arViewerProduct,
+      setArViewerProduct,
+      bespokePrefill,
+      setBespokePrefill,
+      t,
+      currency,
+      setCurrency,
+      formatMoney,
+      user,
+      authReady,
+      isAdmin,
+      loginWithGoogle,
+      logout,
+      products,
+      collections,
+      siteSettings,
+      catalogLoading,
+      usingSeedFallback,
+      refreshCatalog,
+      seedCatalogToFirestore,
+      cart,
+      cartOpen,
+      setCartOpen,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      wishlistIds,
+      toggleWishlist,
+      userRecordsLoading,
+      myOrders,
+      myBespokeRequests,
+      myB2BInquiries,
+      myAppointments,
+      lookupOrderByNumber,
+      privateInfo,
+      savePrivateInfo,
+      refreshUserRecords,
+      showToast,
+    }),
+    [
+      route,
+      navigate,
+      locale,
+      setLocale,
+      theme,
+      toggleTheme,
+      searchOpen,
+      quickViewProduct,
+      arViewerProduct,
+      bespokePrefill,
+      t,
+      currency,
+      formatMoney,
+      user,
+      authReady,
+      isAdmin,
+      loginWithGoogle,
+      logout,
+      products,
+      collections,
+      siteSettings,
+      catalogLoading,
+      usingSeedFallback,
+      refreshCatalog,
+      seedCatalogToFirestore,
+      cart,
+      cartOpen,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      wishlistIds,
+      toggleWishlist,
+      userRecordsLoading,
+      myOrders,
+      myBespokeRequests,
+      myB2BInquiries,
+      myAppointments,
+      lookupOrderByNumber,
+      privateInfo,
+      savePrivateInfo,
+      refreshUserRecords,
+      showToast,
+    ],
+  );
+
   return (
-    <StoreContext.Provider
-      value={{
-        route,
-        navigate,
-        locale,
-        setLocale,
-        theme,
-        toggleTheme,
-        searchOpen,
-        setSearchOpen,
-        quickViewProduct,
-        setQuickViewProduct,
-        bespokePrefill,
-        setBespokePrefill,
-        t,
-        currency,
-        setCurrency,
-        formatMoney,
-        user,
-        authReady,
-        isAdmin,
-        loginWithGoogle,
-        logout,
-        products,
-        collections,
-        siteSettings,
-        catalogLoading,
-        usingSeedFallback,
-        refreshCatalog,
-        seedCatalogToFirestore,
-        cart,
-        cartOpen,
-        setCartOpen,
-        addToCart,
-        updateCartQty,
-        removeFromCart,
-        clearCart,
-        wishlistIds,
-        toggleWishlist,
-        myOrders,
-        myBespokeRequests,
-        myB2BInquiries,
-        myAppointments,
-        lookupOrderByNumber,
-        privateInfo,
-        savePrivateInfo,
-        refreshUserRecords,
-        showToast,
-      }}
-    >
+    <StoreContext.Provider value={contextValue}>
       {children}
       {/* Toast Notifications */}
       <div

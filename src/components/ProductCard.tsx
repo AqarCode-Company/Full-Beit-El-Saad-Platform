@@ -1,7 +1,8 @@
 import { motion } from 'motion/react';
-import { Eye, Heart } from 'lucide-react';
+import { Box, Eye, Heart } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/commerce';
+import { isSuspendedLuminaire } from './ar/arSupport';
 import { ResilientImage } from './ResilientImage';
 import { Button } from './ui/Button';
 
@@ -14,6 +15,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
     wishlistIds,
     toggleWishlist,
     setQuickViewProduct,
+    setArViewerProduct,
     t,
   } = useStore();
   const title = locale === 'ar' ? product.nameAr : product.nameEn;
@@ -55,6 +57,21 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
         />
         <div className="absolute top-3 end-3 flex items-center gap-1.5">
+          {isSuspendedLuminaire(product) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setArViewerProduct(product);
+              }}
+              aria-label={locale === 'ar' ? 'معاينة 3D / AR في الغرفة' : '3D / AR Room Preview'}
+              title={locale === 'ar' ? 'معاينة الحجم والإضاءة 3D / AR' : '3D / AR Room Scale & Light Preview'}
+              className="h-9 px-2.5 rounded-xl bg-[#FAF7F2]/90 dark:bg-[#1D1815]/90 border border-[#E4DDD0] dark:border-[#342D27] inline-flex items-center gap-1 text-[11px] font-medium text-[#1C1917] dark:text-[#F5EFE6] hover:text-[#9A5B25] dark:hover:text-[#D48C46] transition-colors cursor-pointer"
+            >
+              <Box className="w-3.5 h-3.5" />
+              <span>AR</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
