@@ -1,0 +1,6 @@
+{
+  "name": "Beit El Saad — Egyptian Artisanal Lighting & Home Décor",
+  "description": "Digital flagship store, bespoke lighting studio, and hospitality trade platform for Beit El Saad (بيت السعد), Egyptian handmade blown-glass chandeliers and contemporary home décor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

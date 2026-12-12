@@ -1,0 +1,11 @@
+asset_id,target_path,category,aspect_ratio,source_type,verification_status,usage_notes
+MEDIA-001,/src/assets/images/hero_beit_el_saad_atelier_*.jpg,editorial_hero,16:9,generated_atelier_concept,concept_placeholder,Labeled atelier visual concept representing blown-glass lighting in sunlit Cairo architecture
+MEDIA-002,/src/assets/images/category_blown_glass_nagaf_*.jpg,product_archetype,4:3,generated_atelier_concept,concept_placeholder,Labeled visual placeholder for handmade blown-glass nagaf category until official studio shoots are uploaded via Admin
+MEDIA-003,/src/assets/images/category_coastal_pendants_*.jpg,product_archetype,4:3,generated_atelier_concept,concept_placeholder,Labeled visual placeholder for coastal recycled glass pendant category
+MEDIA-004,/src/assets/images/category_wall_sconces_*.jpg,product_archetype,4:3,generated_atelier_concept,concept_placeholder,Labeled visual placeholder for hammered brass & fluted glass wall sconces
+MEDIA-005,/src/assets/images/craft_old_cairo_glassblower_*.jpg,craftsmanship_editorial,4:3,generated_atelier_concept,concept_placeholder,Editorial visualization of Old Cairo glassblowing craftsmanship
+MEDIA-006,/src/assets/images/hospitality_project_lounges_*.jpg,b2b_hospitality,16:9,generated_atelier_concept,concept_placeholder,Hospitality & resort lighting installation concept
+EXT-001,https://www.beitelsaad.com/,official_web,N/A,brand_owned_url,verified_placeholder_site,Confirmed official domain (currently Opening Soon placeholder)
+EXT-002,https://www.instagram.com/beit.el.saad/,official_social,N/A,brand_owned_url,verified_account,Official Instagram account (media gated behind Instagram auth)
+EXT-003,https://www.facebook.com/beitelsaad,official_social,N/A,brand_owned_url,verified_account,Official Facebook page
+EXT-004,https://scenehome.com/Furniture-Accessories/May-Elghandour-s-Love-Story-With-Light-Colour-Glass,editorial_press,N/A,third_party_editorial,verified_source,SceneHome feature on founder May Elghandour
