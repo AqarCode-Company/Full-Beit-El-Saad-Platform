@@ -177,6 +177,7 @@ service cloud.firestore {
       && data.subtotalEgp is number && data.subtotalEgp >= 0 && data.subtotalEgp <= 5000000
       && data.shippingEgp is number && data.shippingEgp >= 0 && data.shippingEgp <= 50000
       && data.totalEgp is number && data.totalEgp >= 0 && data.totalEgp <= 5050000
+      && data.totalEgp == data.subtotalEgp + data.shippingEgp
       && data.itemSummaries is list && data.itemSummaries.size() >= 1 && data.itemSummaries.size() <= 50
       && data.itemSummaries[0] is string
       && isValidOptionalString(data.notes, 600)
