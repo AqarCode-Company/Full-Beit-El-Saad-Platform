@@ -1,14 +1,15 @@
 {
-  "name": "react-example",
+  "name": "beit-el-saad-platform",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint firestore.rules",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const path of ['dist', 'coverage']) rmSync(path, { recursive: true, force: true });\""
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
