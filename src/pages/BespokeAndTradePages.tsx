@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { motion } from 'motion/react';
 import { Upload } from 'lucide-react';
 import { LightingSizingCalculator } from '../components/LightingSizingCalculator';
@@ -10,25 +9,24 @@ import { Dropdown } from '../components/ui/Dropdown';
 import { InputField, TextareaField } from '../components/ui/Field';
 import { useStore } from '../context/StoreContext';
 import { BRAND_IMAGES } from '../data/seedCatalog';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { ApiError, submitBespokeRequest, submitTradeInquiry } from '../lib/api';
 import { b2bSchema, bespokeSchema, type B2BProjectType } from '../types/commerce';
 
 export function BespokePage() {
   const {
-    user,
-    loginWithGoogle,
     locale,
     t,
     navigate,
-    refreshUserRecords,
     showToast,
     bespokePrefill,
     setBespokePrefill,
+    deliveryDetails,
   } = useStore();
   const isAr = locale === 'ar';
 
-  const [requesterName, setRequesterName] = useState(user?.displayName || '');
-  const [requesterPhone, setRequesterPhone] = useState('');
+  const [requesterName, setRequesterName] = useState('');
+  const [requesterEmail, setRequesterEmail] = useState('');
+  const [requesterPhone, setRequesterPhone] = useState(deliveryDetails.phone || '');
   const [productType, setProductType] = useState('Tiered Blown-Glass Chandelier');
   const [desiredDimensions, setDesiredDimensions] = useState('');
   const [materialPreference, setMaterialPreference] = useState('Recycled Blown Glass & Aged Brass');
@@ -53,14 +51,9 @@ export function BespokePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let activeUser = user;
-    if (!activeUser || !activeUser.emailVerified) {
-      activeUser = await loginWithGoogle();
-      if (!activeUser) return;
-    }
 
     const parsed = bespokeSchema.safeParse({
-      requesterName: requesterName || activeUser.displayName || 'Client',
+      requesterName,
       requesterPhone,
       productType,
       desiredDimensions,
@@ -81,15 +74,17 @@ export function BespokePage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail.trim())) {
+      showToast(isAr ? 'يرجى إدخال بريد إلكتروني صحيح' : 'Add a valid email address', 'error');
+      return;
+    }
+
     setSubmitting(true);
-    const requestCode = `BES-REQ-${Math.floor(1000 + Math.random() * 9000)}`;
     try {
-      await addDoc(collection(db, 'bespokeRequests'), {
-        requestCode,
-        userId: activeUser.uid,
-        requesterName: parsed.data.requesterName,
-        requesterEmail: activeUser.email || '',
-        requesterPhone: parsed.data.requesterPhone,
+      const result = await submitBespokeRequest({
+        name: parsed.data.requesterName,
+        email: requesterEmail.trim(),
+        phone: parsed.data.requesterPhone,
         productType: parsed.data.productType,
         desiredDimensions: parsed.data.desiredDimensions,
         materialPreference: parsed.data.materialPreference,
@@ -99,17 +94,18 @@ export function BespokePage() {
         targetDeliveryDate: parsed.data.targetDeliveryDate,
         projectBrief: parsed.data.projectBrief,
         referenceFileName: parsed.data.referenceFileName,
-        status: 'submitted',
-        adminQuoteEgp: 0,
-        adminNotes: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-      await refreshUserRecords();
-      setSubmittedCode(requestCode);
+      setSubmittedCode(result.reference);
       showToast(t.bespoke.successTitle, 'success');
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'bespokeRequests');
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : isAr
+            ? 'تعذر إرسال الطلب، يرجى المحاولة مرة أخرى'
+            : 'The brief could not be sent. Please try again.',
+        'error',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -140,11 +136,11 @@ export function BespokePage() {
               className="w-full h-full object-cover"
             />
           </div>
-          {!user && (
-            <p className="text-xs text-[#57534E] dark:text-[#B8AFA4] rounded-xl bg-[#F2ECE1] dark:bg-[#1D1815] border border-[#E4DDD0] dark:border-[#342D27] p-4">
-              {t.bespoke.signInHint}
-            </p>
-          )}
+          <p className="text-xs text-[#57534E] dark:text-[#B8AFA4] rounded-xl bg-[#F2ECE1] dark:bg-[#1D1815] border border-[#E4DDD0] dark:border-[#342D27] p-4">
+            {isAr
+              ? 'شاركنا مقاسات المساحة أو صورة مرجعية، وسيعود إليك فريق الأتيليه بعرض سعر ومدة تجهيز.'
+              : 'Share your space dimensions or a reference image and the atelier team replies with a quote and lead time.'}
+          </p>
         </motion.div>
 
         <motion.div
@@ -198,6 +194,15 @@ export function BespokePage() {
                   className="font-mono-tabular"
                 />
               </div>
+
+              <InputField
+                required
+                type="email"
+                label={isAr ? 'البريد الإلكتروني *' : 'Email *'}
+                value={requesterEmail}
+                onChange={(e) => setRequesterEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -335,11 +340,12 @@ export function BespokePage() {
 }
 
 export function TradePage() {
-  const { user, loginWithGoogle, locale, t, navigate, refreshUserRecords, showToast } = useStore();
+  const { locale, t, navigate, showToast } = useStore();
   const isAr = locale === 'ar';
 
   const [companyName, setCompanyName] = useState('');
-  const [contactName, setContactName] = useState(user?.displayName || '');
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [projectType, setProjectType] = useState<B2BProjectType>('hotel_resort');
   const [location, setLocation] = useState('');
@@ -351,15 +357,10 @@ export function TradePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let activeUser = user;
-    if (!activeUser || !activeUser.emailVerified) {
-      activeUser = await loginWithGoogle();
-      if (!activeUser) return;
-    }
 
     const parsed = b2bSchema.safeParse({
       companyName,
-      contactName: contactName || activeUser.displayName || 'Trade Partner',
+      contactName,
       contactPhone,
       projectType,
       location,
@@ -376,35 +377,38 @@ export function TradePage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      showToast(isAr ? 'يرجى إدخال بريد إلكتروني صحيح' : 'Add a valid email address', 'error');
+      return;
+    }
+
     setSubmitting(true);
-    const inquiryCode = `BES-B2B-${Math.floor(1000 + Math.random() * 9000)}`;
     try {
-      await addDoc(collection(db, 'b2bInquiries'), {
-        inquiryCode,
-        userId: activeUser.uid,
+      const result = await submitTradeInquiry({
         companyName: parsed.data.companyName,
-        contactName: parsed.data.contactName,
-        contactEmail: activeUser.email || '',
-        contactPhone: parsed.data.contactPhone,
+        name: parsed.data.contactName,
+        email: contactEmail.trim(),
+        phone: parsed.data.contactPhone,
         projectType: parsed.data.projectType,
         location: parsed.data.location,
         estimatedUnits: parsed.data.estimatedUnits,
         timeline: parsed.data.timeline,
         scopeSummary: parsed.data.scopeSummary,
-        status: 'new',
-        quotedTotalEgp: 0,
-        adminNotes: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-      await refreshUserRecords();
-      setSubmittedCode(inquiryCode);
+      setSubmittedCode(result.reference);
       showToast(
         isAr ? 'تم استلام طلب المشروع التجاري' : 'Trade inquiry registered with our Cairo studio',
         'success',
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'b2bInquiries');
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : isAr
+            ? 'تعذر إرسال الطلب، يرجى المحاولة مرة أخرى'
+            : 'The inquiry could not be sent. Please try again.',
+        'error',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -497,6 +501,14 @@ export function TradePage() {
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
                 className="font-mono-tabular"
+              />
+              <InputField
+                required
+                type="email"
+                label={isAr ? 'البريد الإلكتروني *' : 'Contact Email *'}
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="you@company.com"
               />
               <div>
                 <label className="block text-xs text-[#57534E] dark:text-[#B8AFA4] mb-1.5">

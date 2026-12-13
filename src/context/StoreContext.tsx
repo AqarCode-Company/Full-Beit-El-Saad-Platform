@@ -1,46 +1,18 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import {
-  ADMIN_BOOTSTRAP_EMAIL,
   DEFAULT_SITE_SETTINGS,
   INITIAL_ARCHETYPE_PRODUCTS,
   INITIAL_COLLECTIONS,
 } from '../data/seedCatalog';
-import {
-  auth,
-  db,
-  handleFirestoreError,
-  OperationType,
-  signInWithGoogle,
-  signOutUser,
-} from '../firebase';
 import { TRANSLATIONS } from '../i18n/translations';
+import { ApiError, trackOrder, type TrackedOrder } from '../lib/api';
 import type {
-  B2BInquiryRecord,
-  BespokeRequestRecord,
   CartItem,
   CollectionItem,
   Currency,
   Locale,
-  OrderRecord,
   Product,
-  ShowroomAppointmentRecord,
   SiteSettings,
 } from '../types/commerce';
 
@@ -50,7 +22,7 @@ interface ToastMessage {
   tone: 'neutral' | 'success' | 'error';
 }
 
-interface UserPrivateInfo {
+export interface DeliveryDetails {
   phone: string;
   governorate: string;
   addressLine: string;
@@ -85,18 +57,11 @@ interface StoreContextValue {
   currency: Currency;
   setCurrency: (cur: Currency) => void;
   formatMoney: (egpAmount: number) => string;
-  user: User | null;
-  authReady: boolean;
-  isAdmin: boolean;
-  loginWithGoogle: () => Promise<User | null>;
-  logout: () => Promise<void>;
   products: Product[];
   collections: CollectionItem[];
   siteSettings: SiteSettings;
   catalogLoading: boolean;
   usingSeedFallback: boolean;
-  refreshCatalog: () => Promise<void>;
-  seedCatalogToFirestore: () => Promise<void>;
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
@@ -105,16 +70,10 @@ interface StoreContextValue {
   removeFromCart: (productId: string, finish: string) => void;
   clearCart: () => void;
   wishlistIds: string[];
-  toggleWishlist: (productId: string) => Promise<void>;
-  userRecordsLoading: boolean;
-  myOrders: OrderRecord[];
-  myBespokeRequests: BespokeRequestRecord[];
-  myB2BInquiries: B2BInquiryRecord[];
-  myAppointments: ShowroomAppointmentRecord[];
-  lookupOrderByNumber: (orderNumber: string) => Promise<OrderRecord | null>;
-  privateInfo: UserPrivateInfo;
-  savePrivateInfo: (info: UserPrivateInfo) => Promise<void>;
-  refreshUserRecords: () => Promise<void>;
+  toggleWishlist: (productId: string) => void;
+  lookupOrderByNumber: (orderNumber: string, contact: string) => Promise<TrackedOrder | null>;
+  deliveryDetails: DeliveryDetails;
+  saveDeliveryDetails: (info: DeliveryDetails) => void;
   showToast: (text: string, tone?: 'neutral' | 'success' | 'error') => void;
 }
 
@@ -123,44 +82,41 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const CART_STORAGE_KEY = 'beit_el_saad_cart_v1';
 const LOCALE_STORAGE_KEY = 'beit_el_saad_locale_v1';
 const THEME_STORAGE_KEY = 'beit_el_saad_theme_v1';
-const CATALOG_CACHE_KEY = 'beit_el_saad_catalog_cache_v1';
+const WISHLIST_STORAGE_KEY = 'beit_el_saad_wishlist_v1';
+const DELIVERY_STORAGE_KEY = 'beit_el_saad_delivery_v1';
 
-interface CachedCatalogSnapshot {
-  products: Product[];
-  collections: CollectionItem[];
-  siteSettings: SiteSettings;
-  usingSeedFallback: boolean;
-  cachedAt: number;
+function readJsonArray(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
-function readCatalogCache(): CachedCatalogSnapshot | null {
+function readDeliveryDetails(): DeliveryDetails {
   try {
-    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CachedCatalogSnapshot;
-    if (
-      Array.isArray(parsed.products) &&
-      parsed.products.length > 0 &&
-      Array.isArray(parsed.collections) &&
-      Date.now() - (parsed.cachedAt || 0) < 1000 * 60 * 60 * 12
-    ) {
-      return parsed;
-    }
-    return null;
+    const raw = localStorage.getItem(DELIVERY_STORAGE_KEY);
+    if (!raw) return { phone: '', governorate: 'Cairo', addressLine: '' };
+    const parsed = JSON.parse(raw) as Partial<DeliveryDetails>;
+    return {
+      phone: typeof parsed.phone === 'string' ? parsed.phone : '',
+      governorate: typeof parsed.governorate === 'string' ? parsed.governorate : 'Cairo',
+      addressLine: typeof parsed.addressLine === 'string' ? parsed.addressLine : '',
+    };
   } catch {
-    return null;
+    return { phone: '', governorate: 'Cairo', addressLine: '' };
   }
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const initialCache = useMemo(() => readCatalogCache(), []);
   const [route, setRoute] = useState<string>(() => window.location.pathname || '/');
   const [locale, setLocaleState] = useState<Locale>(() => {
     const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
     return saved === 'ar' ? 'ar' : 'en';
   });
-  const localeRef = useRef<Locale>(locale);
-  localeRef.current = locale;
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -171,24 +127,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [arViewerProduct, setArViewerProduct] = useState<Product | null>(null);
   const [bespokePrefill, setBespokePrefill] = useState<BespokePrefill | null>(null);
   const [currency, setCurrency] = useState<Currency>('EGP');
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [hasAdminDoc, setHasAdminDoc] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(
-    () => initialCache?.products ?? INITIAL_ARCHETYPE_PRODUCTS,
-  );
-  const [collections, setCollections] = useState<CollectionItem[]>(
-    () => initialCache?.collections ?? INITIAL_COLLECTIONS,
-  );
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(
-    () => initialCache?.siteSettings ?? DEFAULT_SITE_SETTINGS,
-  );
-  const [catalogLoading, setCatalogLoading] = useState<boolean>(() => !initialCache);
-  const [usingSeedFallback, setUsingSeedFallback] = useState<boolean>(
-    () => initialCache?.usingSeedFallback ?? true,
-  );
-  const hasHydratedCatalogRef = useRef<boolean>(Boolean(initialCache));
+  const products = INITIAL_ARCHETYPE_PRODUCTS;
+  const collections = INITIAL_COLLECTIONS;
+  const siteSettings = DEFAULT_SITE_SETTINGS;
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -199,17 +141,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   });
   const [cartOpen, setCartOpen] = useState(false);
-  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
-  const [userRecordsLoading, setUserRecordsLoading] = useState(false);
-  const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
-  const [myBespokeRequests, setMyBespokeRequests] = useState<BespokeRequestRecord[]>([]);
-  const [myB2BInquiries, setMyB2BInquiries] = useState<B2BInquiryRecord[]>([]);
-  const [myAppointments, setMyAppointments] = useState<ShowroomAppointmentRecord[]>([]);
-  const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo>({
-    phone: '',
-    governorate: 'Cairo',
-    addressLine: '',
-  });
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() => readJsonArray(WISHLIST_STORAGE_KEY));
+  const [deliveryDetails, setDeliveryDetails] = useState<DeliveryDetails>(() => readDeliveryDetails());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const showToast = useCallback((text: string, tone: 'neutral' | 'success' | 'error' = 'neutral') => {
@@ -260,309 +193,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
   }, [cart]);
 
-  const isAdmin = useMemo(() => {
-    if (!user || !user.emailVerified) return false;
-    return user.email === ADMIN_BOOTSTRAP_EMAIL || hasAdminDoc;
-  }, [user, hasAdminDoc]);
-
-  const refreshCatalog = useCallback(async () => {
-    if (!hasHydratedCatalogRef.current) {
-      setCatalogLoading(true);
-    }
-    try {
-      const productsQ = query(
-        collection(db, 'products'),
-        where('active', '==', true),
-        limit(60),
-      );
-      const colQ = query(collection(db, 'collections'), orderBy('sortOrder', 'asc'), limit(20));
-
-      const [prodSnap, colSnap, settingsSnap] = await Promise.all([
-        getDocs(productsQ),
-        getDocs(colQ),
-        getDoc(doc(db, 'siteSettings', 'storefront')),
-      ]);
-
-      const nextUsingFallback = prodSnap.empty;
-      const nextProducts: Product[] = !prodSnap.empty
-        ? prodSnap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Product, 'id'>),
-            isLocalArchetype: false,
-          }))
-        : INITIAL_ARCHETYPE_PRODUCTS;
-
-      const nextCollections: CollectionItem[] = !colSnap.empty
-        ? colSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CollectionItem, 'id'>) }))
-        : INITIAL_COLLECTIONS;
-
-      const nextSettings: SiteSettings = settingsSnap.exists()
-        ? (settingsSnap.data() as SiteSettings)
-        : DEFAULT_SITE_SETTINGS;
-
-      setProducts(nextProducts);
-      setUsingSeedFallback(nextUsingFallback);
-      setCollections(nextCollections);
-      setSiteSettings(nextSettings);
-      hasHydratedCatalogRef.current = true;
-
-      try {
-        const snapshot: CachedCatalogSnapshot = {
-          products: nextProducts,
-          collections: nextCollections,
-          siteSettings: nextSettings,
-          usingSeedFallback: nextUsingFallback,
-          cachedAt: Date.now(),
-        };
-        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(snapshot));
-      } catch {
-        // Ignore storage quota issues cleanly
-      }
-    } catch (err) {
-      console.warn('Catalog loaded via local archetypes while Firestore initializes:', err);
-      if (!hasHydratedCatalogRef.current) {
-        setProducts(INITIAL_ARCHETYPE_PRODUCTS);
-        setCollections(INITIAL_COLLECTIONS);
-        setSiteSettings(DEFAULT_SITE_SETTINGS);
-      }
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void refreshCatalog();
-  }, [refreshCatalog]);
-
-  const refreshUserRecords = useCallback(async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid || !auth.currentUser?.emailVerified) {
-      setWishlistIds([]);
-      setMyOrders([]);
-      setMyBespokeRequests([]);
-      setMyB2BInquiries([]);
-      setMyAppointments([]);
-      setUserRecordsLoading(false);
-      return;
-    }
-
-    setUserRecordsLoading(true);
-    try {
-      const [wishSnap, orderSnap, bespokeSnap, b2bSnap, apptSnap, privSnap] = await Promise.all([
-        getDocs(query(collection(db, 'users', uid, 'wishlist'), limit(50))),
-        getDocs(query(collection(db, 'orders'), where('userId', '==', uid), limit(50))),
-        getDocs(query(collection(db, 'bespokeRequests'), where('userId', '==', uid), limit(50))),
-        getDocs(query(collection(db, 'b2bInquiries'), where('userId', '==', uid), limit(50))),
-        getDocs(query(collection(db, 'showroomAppointments'), where('userId', '==', uid), limit(50))),
-        getDoc(doc(db, 'users', uid, 'private', 'info')),
-      ]);
-
-      setWishlistIds(wishSnap.docs.map((d) => d.id));
-      setMyOrders(orderSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) })));
-      setMyBespokeRequests(
-        bespokeSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BespokeRequestRecord, 'id'>) })),
-      );
-      setMyB2BInquiries(
-        b2bSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<B2BInquiryRecord, 'id'>) })),
-      );
-      setMyAppointments(
-        apptSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ShowroomAppointmentRecord, 'id'>),
-        })),
-      );
-
-      if (privSnap.exists()) {
-        const d = privSnap.data() as Partial<UserPrivateInfo>;
-        setPrivateInfo({
-          phone: d.phone || '',
-          governorate: d.governorate || 'Cairo',
-          addressLine: d.addressLine || '',
-        });
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, `users/${uid}`);
-    } finally {
-      setUserRecordsLoading(false);
-    }
-  }, []);
-
-  const lookupOrderByNumber = useCallback(
-    async (orderNumber: string): Promise<OrderRecord | null> => {
-      const currentUser = auth.currentUser;
-      const normalized = orderNumber.trim().toUpperCase();
-      if (!currentUser || !currentUser.emailVerified || !normalized) return null;
-
-      try {
-        const q = isAdmin
-          ? query(collection(db, 'orders'), where('orderNumber', '==', normalized), limit(1))
-          : query(
-              collection(db, 'orders'),
-              where('userId', '==', currentUser.uid),
-              where('orderNumber', '==', normalized),
-              limit(1),
-            );
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const docSnap = snap.docs[0];
-          const found: OrderRecord = {
-            id: docSnap.id,
-            ...(docSnap.data() as Omit<OrderRecord, 'id'>),
-          };
-          setMyOrders((prev) => {
-            const exists = prev.some((o) => o.id === found.id);
-            return exists ? prev.map((o) => (o.id === found.id ? found : o)) : prev;
-          });
-          return found;
-        }
-        return null;
-      } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'orders');
-        return null;
-      }
-    },
-    [isAdmin],
-  );
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-
-      if (nextUser && nextUser.emailVerified) {
-        try {
-          const userRef = doc(db, 'users', nextUser.uid);
-          const snap = await getDoc(userRef);
-          const currentLocale = localeRef.current;
-          if (!snap.exists()) {
-            await setDoc(userRef, {
-              uid: nextUser.uid,
-              displayName: (nextUser.displayName || 'Client').slice(0, 120),
-              preferredLocale: currentLocale,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            await updateDoc(userRef, {
-              displayName: (nextUser.displayName || 'Client').slice(0, 120),
-              preferredLocale: currentLocale,
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          try {
-            const adm = await getDoc(doc(db, 'admins', nextUser.uid));
-            setHasAdminDoc(adm.exists());
-          } catch {
-            setHasAdminDoc(false);
-          }
-
-          await refreshUserRecords();
-        } catch (err) {
-          console.warn('User profile sync deferred:', err);
-        }
-      } else {
-        setHasAdminDoc(false);
-        setWishlistIds([]);
-        setMyOrders([]);
-        setMyBespokeRequests([]);
-        setMyB2BInquiries([]);
-        setMyAppointments([]);
-        setUserRecordsLoading(false);
-      }
-    });
-    return () => unsub();
-  }, [refreshUserRecords]);
-
-  const loginWithGoogle = useCallback(async () => {
-    try {
-      const signed = await signInWithGoogle();
-      showToast(
-        locale === 'ar' ? 'تم تسجيل الدخول بنجاح' : 'Signed in with Google',
-        'success',
-      );
-      return signed;
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Sign-in cancelled or blocked',
-        'error',
-      );
-      return null;
-    }
-  }, [locale, showToast]);
-
-  const logout = useCallback(async () => {
-    await signOutUser();
-    showToast(locale === 'ar' ? 'تم تسجيل الخروج' : 'Signed out', 'neutral');
-  }, [locale, showToast]);
-
-  const seedCatalogToFirestore = useCallback(async () => {
-    if (!user || !isAdmin) {
-      showToast('Admin authorization required to publish catalog.', 'error');
-      return;
-    }
-    try {
-      const batch = writeBatch(db);
-      for (const col of INITIAL_COLLECTIONS) {
-        batch.set(doc(db, 'collections', col.id), {
-          slug: col.slug,
-          titleEn: col.titleEn,
-          titleAr: col.titleAr,
-          subtitleEn: col.subtitleEn,
-          subtitleAr: col.subtitleAr,
-          imageUrl: col.imageUrl,
-          sortOrder: col.sortOrder,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      for (const prod of INITIAL_ARCHETYPE_PRODUCTS) {
-        batch.set(doc(db, 'products', prod.id), {
-          sku: prod.sku,
-          slug: prod.slug,
-          nameEn: prod.nameEn,
-          nameAr: prod.nameAr,
-          descriptionEn: prod.descriptionEn,
-          descriptionAr: prod.descriptionAr,
-          category: prod.category,
-          collectionSlug: prod.collectionSlug,
-          purchaseMode: prod.purchaseMode,
-          availabilityStatus: prod.availabilityStatus,
-          priceEgp: prod.priceEgp,
-          isIndicativePrice: prod.isIndicativePrice,
-          leadTimeDays: prod.leadTimeDays,
-          stockQty: prod.stockQty,
-          dimensionsCm: prod.dimensionsCm,
-          materialsEn: prod.materialsEn,
-          materialsAr: prod.materialsAr,
-          lightSources: prod.lightSources,
-          bulbType: prod.bulbType,
-          finishes: prod.finishes,
-          imageUrl: prod.imageUrl,
-          imageStatusLabel: prod.imageStatusLabel,
-          fragilePacking: prod.fragilePacking,
-          featured: prod.featured,
-          active: prod.active,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      batch.set(doc(db, 'siteSettings', 'storefront'), {
-        ...DEFAULT_SITE_SETTINGS,
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      await refreshCatalog();
-      showToast(
-        locale === 'ar'
-          ? 'تم نشر الكتالوج والإعدادات في قاعدة البيانات'
-          : 'Archetype catalog & settings published to Firestore',
-        'success',
-      );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'products');
-    }
-  }, [user, isAdmin, locale, refreshCatalog, showToast]);
+    localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+  }, [wishlistIds]);
 
   const addToCart = useCallback(
     (item: CartItem) => {
@@ -609,72 +242,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleWishlist = useCallback(
-    async (productId: string) => {
-      if (!user || !user.emailVerified) {
-        showToast(
-          locale === 'ar'
-            ? 'يرجى تسجيل الدخول بحساب جوجل لحفظ المفضلة'
-            : 'Please sign in with Google to save favorites',
-          'neutral',
-        );
-        await loginWithGoogle();
-        return;
-      }
-      if (usingSeedFallback) {
-        showToast(
-          locale === 'ar'
-            ? 'يرجى نشر الكتالوج أولاً من لوحة الإدارة لحفظ المفضلة'
-            : 'Publish catalog to Firestore in Admin first to persist wishlist items',
-          'neutral',
-        );
-        return;
-      }
-      const path = `users/${user.uid}/wishlist/${productId}`;
-      try {
-        const existsInWish = wishlistIds.includes(productId);
-        if (existsInWish) {
-          await deleteDoc(doc(db, 'users', user.uid, 'wishlist', productId));
-          setWishlistIds((prev) => prev.filter((id) => id !== productId));
-          showToast(locale === 'ar' ? 'تمت الإزالة من المفضلة' : 'Removed from wishlist');
-        } else {
-          await setDoc(doc(db, 'users', user.uid, 'wishlist', productId), {
-            userId: user.uid,
-            productId,
-            createdAt: serverTimestamp(),
-          });
-          setWishlistIds((prev) => [...prev, productId]);
-          showToast(locale === 'ar' ? 'تم الحفظ في المفضلة' : 'Saved to wishlist', 'success');
+    (productId: string) => {
+      setWishlistIds((prev) => {
+        if (prev.includes(productId)) {
+          showToast(locale === 'ar' ? 'تمت الإزالة من المفضلة' : 'Removed from saved pieces');
+          return prev.filter((id) => id !== productId);
         }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, path);
-      }
-    },
-    [user, locale, loginWithGoogle, showToast, usingSeedFallback, wishlistIds],
-  );
-
-  const savePrivateInfo = useCallback(
-    async (info: UserPrivateInfo) => {
-      if (!user || !user.emailVerified) return;
-      const path = `users/${user.uid}/private/info`;
-      try {
-        await setDoc(doc(db, 'users', user.uid, 'private', 'info'), {
-          uid: user.uid,
-          email: user.email || '',
-          phone: info.phone,
-          governorate: info.governorate,
-          addressLine: info.addressLine,
-          updatedAt: serverTimestamp(),
-        });
-        setPrivateInfo(info);
         showToast(
-          locale === 'ar' ? 'تم حفظ بيانات التوصيل بأمان' : 'Delivery details saved securely',
+          locale === 'ar' ? 'تم الحفظ في المفضلة' : 'Saved to your pieces on this device',
           'success',
         );
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, path);
+        return [...prev, productId];
+      });
+    },
+    [locale, showToast],
+  );
+
+  const saveDeliveryDetails = useCallback(
+    (info: DeliveryDetails) => {
+      setDeliveryDetails(info);
+      localStorage.setItem(DELIVERY_STORAGE_KEY, JSON.stringify(info));
+    },
+    [],
+  );
+
+  const lookupOrderByNumber = useCallback(
+    async (orderNumber: string, contact: string): Promise<TrackedOrder | null> => {
+      try {
+        return await trackOrder(orderNumber, contact);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
       }
     },
-    [user, locale, showToast],
+    [],
   );
 
   const formatMoney = useCallback(
@@ -719,18 +320,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       currency,
       setCurrency,
       formatMoney,
-      user,
-      authReady,
-      isAdmin,
-      loginWithGoogle,
-      logout,
       products,
       collections,
       siteSettings,
-      catalogLoading,
-      usingSeedFallback,
-      refreshCatalog,
-      seedCatalogToFirestore,
+      catalogLoading: false,
+      usingSeedFallback: true,
       cart,
       cartOpen,
       setCartOpen,
@@ -740,15 +334,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       wishlistIds,
       toggleWishlist,
-      userRecordsLoading,
-      myOrders,
-      myBespokeRequests,
-      myB2BInquiries,
-      myAppointments,
       lookupOrderByNumber,
-      privateInfo,
-      savePrivateInfo,
-      refreshUserRecords,
+      deliveryDetails,
+      saveDeliveryDetails,
       showToast,
     }),
     [
@@ -765,18 +353,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       t,
       currency,
       formatMoney,
-      user,
-      authReady,
-      isAdmin,
-      loginWithGoogle,
-      logout,
       products,
       collections,
       siteSettings,
-      catalogLoading,
-      usingSeedFallback,
-      refreshCatalog,
-      seedCatalogToFirestore,
       cart,
       cartOpen,
       addToCart,
@@ -785,15 +364,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       wishlistIds,
       toggleWishlist,
-      userRecordsLoading,
-      myOrders,
-      myBespokeRequests,
-      myB2BInquiries,
-      myAppointments,
       lookupOrderByNumber,
-      privateInfo,
-      savePrivateInfo,
-      refreshUserRecords,
+      deliveryDetails,
+      saveDeliveryDetails,
       showToast,
     ],
   );
@@ -801,7 +374,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return (
     <StoreContext.Provider value={contextValue}>
       {children}
-      {/* Toast Notifications */}
       <div
         aria-live="polite"
         className="fixed bottom-5 end-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"

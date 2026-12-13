@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { submitAppointment, ApiError } from '../lib/api';
 import { Calendar, Clock, Copy, ExternalLink, MapPin, Phone } from 'lucide-react';
 import { ResilientImage } from '../components/ResilientImage';
 import { Accordion } from '../components/ui/Accordion';
@@ -9,7 +9,6 @@ import { Dropdown } from '../components/ui/Dropdown';
 import { InputField, TextareaField } from '../components/ui/Field';
 import { useStore } from '../context/StoreContext';
 import { BRAND_IMAGES, VERIFIED_BRAND_FACTS } from '../data/seedCatalog';
-import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   appointmentSchema,
   type AppointmentTimeWindow,
@@ -116,11 +115,12 @@ export function AboutPage() {
 }
 
 export function ContactPage() {
-  const { locale, siteSettings, user, loginWithGoogle, refreshUserRecords, navigate, showToast } =
+  const { locale, siteSettings, navigate, showToast } =
     useStore();
   const isAr = locale === 'ar';
 
-  const [visitorName, setVisitorName] = useState(user?.displayName || '');
+  const [visitorName, setVisitorName] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
   const [visitorPhone, setVisitorPhone] = useState('');
   const [visitType, setVisitType] = useState<AppointmentVisitType>('private_residence');
   const [preferredDate, setPreferredDate] = useState('');
@@ -140,14 +140,9 @@ export function ContactPage() {
 
   const handleBookVisit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let activeUser = user;
-    if (!activeUser || !activeUser.emailVerified) {
-      activeUser = await loginWithGoogle();
-      if (!activeUser) return;
-    }
 
     const parsed = appointmentSchema.safeParse({
-      visitorName: visitorName || activeUser.displayName || 'Visitor',
+      visitorName,
       visitorPhone,
       visitType,
       preferredDate,
@@ -163,32 +158,36 @@ export function ContactPage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(visitorEmail.trim())) {
+      showToast(isAr ? 'يرجى إدخال بريد إلكتروني صحيح' : 'Add a valid email address', 'error');
+      return;
+    }
+
     setSubmitting(true);
-    const appointmentCode = `BES-VST-${Math.floor(1000 + Math.random() * 9000)}`;
     try {
-      await addDoc(collection(db, 'showroomAppointments'), {
-        appointmentCode,
-        userId: activeUser.uid,
-        visitorName: parsed.data.visitorName,
-        visitorEmail: activeUser.email || '',
-        visitorPhone: parsed.data.visitorPhone,
+      const result = await submitAppointment({
+        name: parsed.data.visitorName,
+        email: visitorEmail.trim(),
+        phone: parsed.data.visitorPhone,
         visitType: parsed.data.visitType,
         preferredDate: parsed.data.preferredDate,
         preferredWindow: parsed.data.preferredWindow,
         notes: parsed.data.notes,
-        status: 'requested',
-        adminNotes: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-      await refreshUserRecords();
-      setBookedCode(appointmentCode);
+      setBookedCode(result.reference);
       showToast(
         isAr ? 'تم تسجيل طلب زيارة المعرض بنجاح' : 'Showroom appointment request received',
         'success',
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'showroomAppointments');
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : isAr
+            ? 'تعذر إرسال طلب الموعد'
+            : 'The appointment request could not be sent.',
+        'error',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -335,6 +334,15 @@ export function ContactPage() {
                 className="font-mono-tabular"
               />
             </div>
+
+            <InputField
+              required
+              type="email"
+              label={isAr ? 'البريد الإلكتروني *' : 'Email *'}
+              value={visitorEmail}
+              onChange={(e) => setVisitorEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>

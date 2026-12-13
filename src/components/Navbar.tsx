@@ -30,8 +30,6 @@ export function Navbar() {
     t,
     currency,
     setCurrency,
-    user,
-    isAdmin,
     cart,
     setCartOpen,
     siteSettings,
@@ -80,7 +78,7 @@ export function Navbar() {
                 onClick={() => navigate('/track')}
                 className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {locale === 'ar' ? 'تتبع الطلب' : 'Track Order'}
+                {t.nav.account}
               </button>
               <span aria-hidden="true">·</span>
               <Dropdown
@@ -101,20 +99,8 @@ export function Navbar() {
                 onClick={() => navigate('/account')}
                 className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {user ? t.nav.account : t.nav.signIn}
+                {t.nav.account}
               </button>
-              {isAdmin && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/admin')}
-                    className="text-[#E7C29E] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {t.nav.admin}
-                  </button>
-                </>
-              )}
             </div>
             <button
               type="button"
@@ -234,8 +220,8 @@ export function Navbar() {
             onMouseEnter={() => prefetchRoute('/account')}
             onFocus={() => prefetchRoute('/account')}
             onClick={() => navigate('/account')}
-            aria-label={user ? t.nav.account : t.nav.signIn}
-            title={user ? t.nav.account : t.nav.signIn}
+            aria-label={t.nav.account}
+            title={t.nav.account}
             className={`hidden lg:flex w-10 h-10 rounded-xl border transition-colors items-center justify-center shrink-0 cursor-pointer ${
               route === '/account' || route === '/track'
                 ? 'border-[#9A5B25] dark:border-[#D48C46] bg-[#F2ECE1] dark:bg-[#25201C] text-[#9A5B25] dark:text-[#D48C46]'
@@ -245,23 +231,6 @@ export function Navbar() {
             <User className="w-4 h-4" />
           </button>
 
-          {isAdmin && (
-            <button
-              type="button"
-              onMouseEnter={() => prefetchRoute('/admin')}
-              onFocus={() => prefetchRoute('/admin')}
-              onClick={() => navigate('/admin')}
-              aria-label={t.nav.admin}
-              className={`hidden lg:inline-flex items-center gap-1.5 px-3 h-10 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                route === '/admin'
-                  ? 'border-[#9A5B25] dark:border-[#D48C46] bg-[#9A5B25] dark:bg-[#D48C46] text-[#FAF7F2] dark:text-[#14110F]'
-                  : 'border-[#9A5B25]/45 dark:border-[#D48C46]/45 bg-[#F2ECE1] dark:bg-[#25201C] text-[#9A5B25] dark:text-[#D48C46] hover:border-[#9A5B25] dark:hover:border-[#D48C46]'
-              }`}
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              <span>{t.nav.admin}</span>
-            </button>
-          )}
 
           <button
             type="button"
@@ -354,22 +323,9 @@ export function Navbar() {
                 className="flex items-center gap-2.5 text-start py-2.5 px-3.5 rounded-xl text-sm font-medium text-[#1C1917] dark:text-[#F5EFE6] hover:bg-[#F2ECE1] dark:hover:bg-[#25201C] cursor-pointer"
               >
                 <User className="w-4 h-4 text-[#9A5B25] dark:text-[#D48C46]" />
-                <span>{user ? t.nav.account : t.nav.signIn}</span>
+                <span>{t.nav.account}</span>
               </button>
 
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('/admin');
-                    setMobileOpen(false);
-                  }}
-                  className="flex items-center gap-2.5 text-start py-2.5 px-3.5 rounded-xl text-sm font-medium text-[#9A5B25] dark:text-[#D48C46] hover:bg-[#F2ECE1] dark:hover:bg-[#25201C] cursor-pointer"
-                >
-                  <LayoutDashboard className="w-4 h-4" />
-                  <span>{t.nav.admin}</span>
-                </button>
-              )}
             </nav>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E4DDD0] dark:border-[#342D27] text-xs">

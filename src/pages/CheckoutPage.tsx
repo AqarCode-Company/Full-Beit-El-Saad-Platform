@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { motion } from 'motion/react';
 import { ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -7,7 +6,7 @@ import { ChoiceCard } from '../components/ui/ChoiceCard';
 import { Dropdown } from '../components/ui/Dropdown';
 import { InputField, TextareaField } from '../components/ui/Field';
 import { useStore } from '../context/StoreContext';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { ApiError, placeOrder } from '../lib/api';
 import {
   checkoutSchema,
   type DeliveryZone,
@@ -18,25 +17,23 @@ export function CheckoutPage() {
   const {
     cart,
     clearCart,
-    user,
-    loginWithGoogle,
-    privateInfo,
-    savePrivateInfo,
+    deliveryDetails,
+    saveDeliveryDetails,
     siteSettings,
     currency,
     formatMoney,
     locale,
     t,
     navigate,
-    refreshUserRecords,
     showToast,
   } = useStore();
   const isAr = locale === 'ar';
 
-  const [customerName, setCustomerName] = useState(user?.displayName || '');
-  const [customerPhone, setCustomerPhone] = useState(privateInfo.phone || '');
-  const [governorate, setGovernorate] = useState(privateInfo.governorate || 'Cairo');
-  const [addressLine, setAddressLine] = useState(privateInfo.addressLine || '');
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState(deliveryDetails.phone || '');
+  const [governorate, setGovernorate] = useState(deliveryDetails.governorate || 'Cairo');
+  const [addressLine, setAddressLine] = useState(deliveryDetails.addressLine || '');
   const [deliveryZone, setDeliveryZone] = useState<DeliveryZone>('cairo_giza');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [notes, setNotes] = useState('');
@@ -44,10 +41,9 @@ export function CheckoutPage() {
   const [confirmedOrderNumber, setConfirmedOrderNumber] = useState('');
 
   useEffect(() => {
-    if (user?.displayName && !customerName) setCustomerName(user.displayName);
-    if (privateInfo.phone && !customerPhone) setCustomerPhone(privateInfo.phone);
-    if (privateInfo.addressLine && !addressLine) setAddressLine(privateInfo.addressLine);
-  }, [user, privateInfo, customerName, customerPhone, addressLine]);
+    if (deliveryDetails.phone && !customerPhone) setCustomerPhone(deliveryDetails.phone);
+    if (deliveryDetails.addressLine && !addressLine) setAddressLine(deliveryDetails.addressLine);
+  }, [deliveryDetails, customerPhone, addressLine]);
 
   const subtotalEgp = cart.reduce((sum, item) => sum + item.priceEgp * item.quantity, 0);
   const hasFragile = cart.some((item) => item.fragilePacking);
@@ -65,12 +61,6 @@ export function CheckoutPage() {
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
-
-    let activeUser = user;
-    if (!activeUser || !activeUser.emailVerified) {
-      activeUser = await loginWithGoogle();
-      if (!activeUser) return;
-    }
 
     const parsed = checkoutSchema.safeParse({
       customerName,
@@ -90,48 +80,52 @@ export function CheckoutPage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+      showToast(
+        isAr ? 'يرجى إدخال بريد إلكتروني صحيح لتتبع الطلب' : 'Add a valid email so you can track the order',
+        'error',
+      );
+      return;
+    }
+
     setSubmitting(true);
-    const orderNumber = `BES-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const itemSummaries = cart
-      .slice(0, 50)
-      .map((i) => `${i.sku} · ${i.nameEn} (${i.finish}) × ${i.quantity} @ EGP ${i.priceEgp}`);
 
     try {
-      await addDoc(collection(db, 'orders'), {
-        orderNumber,
-        userId: activeUser.uid,
-        customerName: parsed.data.customerName,
-        customerEmail: activeUser.email || '',
-        customerPhone: parsed.data.customerPhone,
-        governorate: parsed.data.governorate,
-        addressLine: parsed.data.addressLine,
+      const placed = await placeOrder({
+        customer: {
+          name: parsed.data.customerName,
+          email: customerEmail.trim(),
+          phone: parsed.data.customerPhone,
+          governorate: parsed.data.governorate,
+          addressLine: parsed.data.addressLine,
+          notes: parsed.data.notes,
+        },
+        items: cart.map((item) => ({
+          productId: item.productId,
+          finish: item.finish,
+          quantity: item.quantity,
+        })),
         deliveryZone: parsed.data.deliveryZone,
-        fragileHandlingRequired: hasFragile,
         paymentMethod: parsed.data.paymentMethod,
-        paymentStatus: parsed.data.paymentMethod === 'bank_transfer' ? 'awaiting_transfer' : 'pending',
-        orderStatus: 'pending_confirmation',
-        currency,
-        subtotalEgp,
-        shippingEgp,
-        totalEgp,
-        itemSummaries,
-        notes: parsed.data.notes,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
 
-      await savePrivateInfo({
+      saveDeliveryDetails({
         phone: parsed.data.customerPhone,
         governorate: parsed.data.governorate,
         addressLine: parsed.data.addressLine,
       });
 
       clearCart();
-      await refreshUserRecords();
-      setConfirmedOrderNumber(orderNumber);
+      setConfirmedOrderNumber(placed.orderNumber);
       showToast(t.checkout.orderConfirmedTitle, 'success');
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'orders');
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : isAr
+            ? 'تعذر إرسال الطلب، يرجى المحاولة مرة أخرى'
+            : 'The order could not be sent. Please try again.';
+      showToast(message, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -212,6 +206,15 @@ export function CheckoutPage() {
                 className="font-mono-tabular"
               />
             </div>
+
+            <InputField
+              required
+              type="email"
+              label={isAr ? 'البريد الإلكتروني (لتتبع الطلب) *' : 'Email for order tracking *'}
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
