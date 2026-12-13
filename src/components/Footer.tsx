@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { VERIFIED_BRAND_FACTS } from '../data/seedCatalog';
 import { useStore } from '../context/StoreContext';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { ApiError, subscribeToNewsletter } from '../lib/api';
 import { BrandLogo } from './BrandLogo';
 import { openCookieSettings } from './CookieConsent';
 import { Button } from './ui/Button';
@@ -24,11 +23,7 @@ export function Footer() {
     }
     setSubmitting(true);
     try {
-      await addDoc(collection(db, 'newsletterSubscribers'), {
-        email: cleaned,
-        locale,
-        createdAt: serverTimestamp(),
-      });
+      await subscribeToNewsletter(cleaned, locale);
       setEmail('');
       showToast(
         locale === 'ar'
@@ -37,7 +32,14 @@ export function Footer() {
         'success',
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'newsletterSubscribers');
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : locale === 'ar'
+            ? 'تعذر تسجيل البريد الآن'
+            : 'Subscription could not be saved right now.',
+        'error',
+      );
     } finally {
       setSubmitting(false);
     }

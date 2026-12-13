@@ -6,75 +6,50 @@ Bilingual digital storefront and operations workspace for Beit El Saad's Egyptia
 
 - React 19 + TypeScript
 - Vite 8 + Tailwind CSS v4
-- Firebase Authentication (Google sign-in)
-- Cloud Firestore + Firestore Security Rules
+- Cloudflare Pages for hosting and Pages Functions for the API
+- Cloudflare D1 (SQLite) for orders, stock and studio requests
 - Zod, Motion, Lucide, and Three.js
 
 ## Requirements
 
-- Bun (lockfile: `bun.lock`)
-- A Firebase project with Authentication (Google provider) and Cloud Firestore enabled
+- Node 22 (or Bun) and npm
+- A Cloudflare account with a Pages project and a D1 database
 
 ## Local development
 
 ```bash
-bun install --frozen-lockfile
-cp .env.example .env.local
-bun run dev
+npm install
+npm run dev
 ```
 
-The app currently falls back to the public web configuration in `firebase-applet-config.json` when the optional `VITE_FIREBASE_*` variables are empty. For separate development, staging, and production Firebase projects, provide the corresponding values through the environment.
+The catalog lives in `src/data/seedCatalog.ts`. Orders, commissions, trade inquiries,
+showroom appointments and newsletter signups are written by the Pages Functions in
+`functions/` into D1; the browser never sets prices or stock.
 
 ## Quality checks and production build
 
 ```bash
-bun run typecheck
-bun run lint
-bun run build
-bun run preview
+npm run typecheck
+npm run build
+npm run preview
 ```
 
-The build runs TypeScript validation before Vite creates `dist/`. Generated output, dependencies, local environment files, and logs are not source files and must not be committed.
+## Cloudflare deployment
 
-## Firebase deployment
+1. Create the database once: `npx wrangler d1 create beit-orders`, then paste the returned
+   `database_id` into `wrangler.toml`.
+2. Apply the schema: `npx wrangler d1 execute beit-orders --remote --file=./schema.sql`.
+3. Set the studio passcode: `npx wrangler pages secret put ADMIN_PASSCODE --project-name beit-el-saad-platform`.
+4. Build and deploy: `npm run build && npx wrangler pages deploy dist --project-name beit-el-saad-platform --branch main`.
 
-1. Install the Firebase CLI in your environment.
-2. Select the intended Firebase project with `firebase use --add` (do not assume the AI Studio project is the production project).
-3. Confirm Google Authentication, Firestore, authorized domains, API-key restrictions, and Firestore Rules in that project.
-4. Build and deploy:
+## Studio console
 
-```bash
-bun run build
-firebase deploy --only hosting,firestore:rules
-```
+`/admin` is protected by the `ADMIN_PASSCODE` secret. It lists orders, commissions, trade
+inquiries, showroom visits, newsletter signups and live stock, and lets the studio move an
+order through its statuses. Cancelling an order returns its pieces to stock.
 
-Firebase Hosting is configured to serve `dist/` and rewrite client-side routes to `index.html`. Firestore Rules are sourced from `firestore.rules`.
+## Order tracking
 
-## Repository structure
-
-```text
-docs/
-  architecture/
-  research/
-src/
-  components/
-  context/
-  data/
-  i18n/
-  pages/
-  types/
-  utils/
-firestore.rules
-firebase.json
-firebase-applet-config.json
-```
-
-## Important production limitations
-
-- The current checkout creates Firestore orders directly from the browser; order totals and item summaries are client-calculated. Implement trusted server-side order creation and price verification before processing real payments.
-- Paymob is only represented by a settings flag/UI option; a payment backend, signed webhook, reconciliation, and refund flow are not present.
-- Admin bootstrap currently includes a hard-coded email allowlist. Replace it with controlled provisioning/custom claims before broad rollout.
-- Firestore Rules threat scenarios are documented, but automated Emulator Suite security tests are not yet configured.
-- Verify real product/catalog data, delivery rates, legal policies, privacy/retention, backups, monitoring, and production Firebase configuration with the business owner.
-
-See [system architecture](docs/architecture/system-architecture.md), [security specification](security_spec.md), and [production readiness](docs/production-readiness.md).
+`/account` (also `/track`) looks an order up by reference plus the email or phone used at
+checkout. The API (`functions/api/orders/[orderNumber].ts`) only returns an order when the
+contact matches.

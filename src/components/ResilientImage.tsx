@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LampCeiling } from 'lucide-react';
 import heroAtelierUrl from '../assets/images/hero_beit_el_saad_atelier_1797067710350.jpg';
 
@@ -26,10 +26,17 @@ export function ResilientImage({
   const normalizedSrc = LEGACY_IMAGE_REMAP[src] ?? src;
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
     setLoaded(false);
+    // An image restored from cache can finish before React attaches onLoad,
+    // which would leave it invisible forever. Check the DOM node directly.
+    const node = imgRef.current;
+    if (node?.complete && node.naturalWidth > 0) {
+      setLoaded(true);
+    }
   }, [normalizedSrc]);
 
   if (failed || !normalizedSrc) {
@@ -59,6 +66,7 @@ export function ResilientImage({
         />
       )}
       <img
+        ref={imgRef}
         src={normalizedSrc}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}

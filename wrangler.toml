@@ -1,0 +1,14 @@
+name = "beit-el-saad-platform"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-01-01"
+
+# Orders, stock and studio requests live in D1 (SQLite). Create it once with:
+#   wrangler d1 create beit-orders
+# then paste the returned database_id below and apply schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "beit-orders"
+database_id = "b0e09f91-2a2e-452a-9655-013e76e6ed71"
+
+[vars]
+SITE_NAME = "Beit El Saad"
