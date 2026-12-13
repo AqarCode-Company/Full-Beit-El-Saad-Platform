@@ -1,13 +1,30 @@
 # System Architecture — Beit El Saad Digital Flagship
 
-## 1. Runtime Architecture (Active Live Deployment)
-- **Frontend:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + Lucide Icons + Motion, served on port `3000` with full bilingual localization (`EN` LTR / `AR` RTL) and multi-currency display (`EGP` primary, `USD`/`EUR` toggle).
-- **Database & Auth:** Firebase Firestore (Enterprise Edition) and Firebase Authentication (Google Sign-In popup + role-based access control via `firestore.rules` and verified admin privilege checks).
-- **Schema & Validation:** Shared `zod` contracts synchronized with `firebase-blueprint.json` and `firestore.rules`.
-- **Static Research & Catalog Governance:** `/docs/research/` documents verified brand facts and explicitly separates unverified catalog archetypes from confirmed brand facts.
+## 1. Current application shape
 
-## 2. Storefront & B2B Domains
-1. **D2C Storefront:** Editorial Homepage, Shop with multi-dimensional filtering (Category, Collection, Availability, Price, Search, Sort), Product Detail view with image zoom, finishes, technical specs, fragile handling disclosure, and dual purchase modes (`Add to Bag` vs. `Request Bespoke Quote`).
-2. **Bespoke & Hospitality / Trade:** Dedicated Bespoke Commission Builder and B2B Hospitality/Architect Inquiry Portal backed by Firestore `/bespokeRequests` and `/b2bInquiries` with live status tracking.
-3. **Commerce & Order Management:** Cart Drawer, Egypt-governorate Checkout (Cairo/Giza, Alexandria/Delta, North Coast/Sahel, Upper Egypt/Red Sea) with fragile glass crating fee rules, COD / Bank Transfer / configurable Paymob gateway readiness, Customer Account, Wishlist, and Order Tracking.
-4. **Admin Operations Console:** Restricted to verified admins (`isAdmin()`), providing live KPIs, Catalog CRUD & indicative archetype seeding, Order status/payment reconciliation, Bespoke & B2B quote pricing workflow, Storefront Settings, and immutable Audit Logs.
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide, Motion, and Three.js.
+- **Identity and data:** Firebase Authentication (Google popup) and Cloud Firestore accessed directly by the browser SDK.
+- **Validation:** Zod schemas in the frontend and Firestore Security Rules for document-level authorization and shape validation.
+- **Localization:** English (LTR) and Arabic (RTL); EGP is the primary price currency with USD/EUR display conversions.
+- **Catalog governance:** `/docs/research/` records brand research and separates confirmed brand facts from indicative catalog archetypes.
+
+## 2. Implemented storefront domains
+
+1. **D2C storefront:** editorial home, shop and collection browsing, product details, search, quick view, cart, and wishlist.
+2. **Bespoke and trade:** bespoke commission and hospitality/trade inquiry flows.
+3. **Commerce UI:** Egypt delivery zones, fragile packing calculations, COD/bank-transfer options, and a Paymob configuration flag.
+4. **Customer account:** Google sign-in, private delivery details, wishlist, and customer-owned order/request views.
+5. **Admin console:** catalog, order, quote, appointment, settings, and audit-log screens guarded in the UI and by Firestore rules.
+
+## 3. Trust boundaries and production constraints
+
+- The browser is an untrusted client. Firestore Rules are the authorization boundary for direct client operations; UI checks are not security controls.
+- Checkout currently writes order documents from the browser. Totals and item summaries are calculated client-side. Before accepting real payments or treating orders as financially authoritative, move order creation and price calculation to a trusted server/Cloud Function that reloads product prices and shipping policy.
+- The Paymob flag controls UI visibility only. No verified payment-intent creation, signed callback/webhook, reconciliation, or refund backend is included in this repository.
+- The bootstrap administrator email is currently hard-coded in both application data and Firestore Rules. Replace it with a controlled admin-provisioning process/custom claims before broad production rollout.
+- Firestore Rules must be tested in the Firebase Emulator Suite. The presence of rules and a written threat model is not evidence that the scenarios have been executed.
+- This repository currently contains a Vite SPA and Firebase client integration; it does not contain a deployed backend service or verified production deployment configuration.
+
+## 4. Deployment
+
+Firebase Hosting can serve the Vite `dist/` output and rewrite application routes to `index.html`. Firestore Rules can be deployed from `firestore.rules`. Configure Firebase project selection and environment-specific web configuration in the deployment environment; never commit service-account credentials.
